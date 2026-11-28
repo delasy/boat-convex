@@ -84,25 +84,57 @@ Every call names a sandbox by `{ ownerId, key }`.
 | Method | What it does |
 |---|---|
 | `get`, `list` | Reactive reads of the cached state (queries). |
-| `create({ options })` | Create, or return the existing sandbox for this key. Options: `name`, `type` (`small`/`default`/`large`), `ttlSeconds` (auto-stop, `null` = never), `env`, `noEnv`, `environment`, `setupScript`, `from` (named snapshot), `snapshots: false` (never snapshot: cheaper, but stop erases the disk and it cannot be resumed or forked), `failFast` (see below). |
+| `create({ options })` | Create, or return the existing sandbox for this key. Options below. |
 | `refresh` | Pull the live state from Boat, e.g. after an auto-stop. |
 | `stop({ force? })` | Snapshot the disk and stop billing. |
 | `resume({ options? })` | Bring it back exactly as it was, optionally on another size. Takes `failFast`. |
-| `fork({ newKey, options? })` | Copy the sandbox, disk and all, into a new one. Copies the latest snapshot, which every stop takes. Takes `failFast`. |
-| `share` | Let every member of the paying organization use the sandbox. One-way; your logins are wiped at its next start. Returns `restartRequired` when it was running. |
+| `fork({ newKey, options? })` | Copy the sandbox, disk and all, into a new one. Copies the latest snapshot, which every stop takes. Options: `type`, `ttlSeconds`, `env`, `environment`, `noEnv`, `failFast`, `labels`, `monitoring`, `network`. |
+| `share` | Let every member of the paying organization use the sandbox. Your logins are wiped at its next start, for good. Returns `restartRequired` when it was running. |
+| `unshare` | Make a shared organization sandbox private again, at once. Files and installs stay. |
 | `destroy` | Permanently delete the sandbox and its snapshots. |
 | `exec({ command, cwd?, timeoutSeconds? })` | Run and wait (up to 600 s). |
 | `spawn({ command })` → `commandStatus({ processId })` | Background process (dev server, long build) and its logs. |
 | `readFile`, `writeFile` | `utf8` or `base64`; paths under `/home/user` or `/tmp`. |
 | `host({ port, public? })` | Public HTTPS URL for a port. Token-gated unless `public: true`. |
-| `prompt({ prompt, provider, model?, fast? })` → `events`, `promptStatus` | Hand a task to a coding agent inside the sandbox and follow its work. `fast: true` runs models that support it in fast mode. |
+| `prompt({ prompt, provider, model?, fast?, speed? })` → `events`, `promptStatus` | Hand a task to a coding agent inside the sandbox and follow its work. `fast: true` runs models that support it in fast mode; `speed: "ultrafast"` runs the fastest Codex tier. |
+
+**`create` options**, all optional:
+
+- `name`, `type` (`small`/`default`/`large`/`xlarge`; `xlarge` needs Boat's $100/month plan), `ttlSeconds` (auto-stop,
+  `null` = never), `env`, `noEnv`, `environment`, `setupScript`, `from` (named snapshot), `failFast` (see below).
+- `snapshots: false`: never snapshot. Cheaper, but stop erases the disk and it cannot be resumed or forked.
+- `labels`: up to 20 key-value strings, such as your session id.
+- `network`: `{ mode, allow, inbound, inboundAllow }`, what the sandbox may connect to and who may connect to it.
+- `monitoring: false`: Boat keeps no command output, process list or metrics for it.
+- `visibility`: `private` or `shared`, for organization sandboxes.
+- `hostedPorts`: `[{ port, public?, localhost?, title? }]`, hosted at create like `host`. The `create` call that makes
+  the sandbox returns their URLs (or a per-port `error`) as `hostedPorts`. They are not cached, since a non-public URL
+  carries its token: call `host` for a URL later. Not with `failFast`.
+- `files`: `[{ path, content, encoding? }]`, written before the sandbox reports `ready` and before `setupScript`, at
+  its first start only. At most 256 KB in total.
 
 **`failFast: true`** on `create`, `fork` or `resume` answers in about 1.5 s. When no machine is ready it throws
 `BoatApiError` with status `503` and code `no_ready_machine`: nothing is created, billed or counted, and a retry with the
 same key is safe.
 
-The cached `sandbox` also carries `health` (`ok`/`degraded`, with `healthReason`), `snapshots`, and for organization
-sandboxes `createdBy` and `access` (`owner`/`use`/`view`).
+**`cancelled`** is terminal: Boat could not get a machine for a create or fork and removed it. The record keeps Boat's
+reason in `lastError` and the component stops following it. `get` and `list` show it, and a retried `create`, or a
+retried `fork` into the key, returns it. Every other call on the key except `destroy` throws without calling Boat.
+`destroy` the key, then `create` again.
+
+Boat reports the cancel once, then answers 404 `not_found`. The poll, `refresh`, a retried `create`, `stop`, `resume`,
+`share` and `unshare` handle that answer (each call still throws it):
+
+- a starting sandbox becomes `cancelled`, with `lastError` "Boat no longer has this sandbox (…)";
+- a stopping sandbox becomes `archived` with the same `lastError` (zero data retention deletes it at the stop);
+- a settled record only records the 404 in `lastError`;
+- a 404 with another code, such as from a wrong `BOAT_API_URL`, changes no state and makes `destroy` throw.
+
+Boat also answers `not_found` when your key's account cannot see the sandbox.
+
+The cached `sandbox` also carries `health` (`ok`/`degraded`, with `healthReason`), `snapshots`, `monitoring`, `error`
+(why Boat stopped, failed or cancelled it), and for organization sandboxes `createdBy`, `access` (`owner`/`use`/`view`)
+and `visibility` (`shared`/`private`).
 
 ## Multi-tenant safety
 
