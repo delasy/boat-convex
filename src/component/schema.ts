@@ -29,6 +29,10 @@ export const sandboxInfo = v.object({
   createdBy: nullableString,
   createdById: nullableString,
   access: v.optional(v.string()),
+  /** Organization sandboxes: "shared" (every member can use it) or "private". Null for a personal sandbox. */
+  visibility: nullableString,
+  /** False when created with monitoring off: Boat keeps no command output, process list or metrics. */
+  monitoring: v.optional(v.boolean()),
   /** Why Boat stopped, failed or cancelled the sandbox. */
   error: nullableString,
 });

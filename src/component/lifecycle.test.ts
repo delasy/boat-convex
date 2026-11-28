@@ -29,9 +29,19 @@ function fakeBoat() {
     if (!url.startsWith("https://boat.dev/api/v1/")) return new Response("<h1>Not Found</h1>", { status: 404 });
     const body = init.body ? JSON.parse(String(init.body)) : {};
     if (body.failFast && failFastBusy) return json({ error: "no_ready_machine", status: "blocked", message: "No small machine is ready" }, 503);
-    if (path.endsWith("/share")) return json({ sandbox: { ...sandbox("idle"), access: "owner" }, restartRequired: true });
+    if (path.endsWith("/share")) return json({ sandbox: { ...sandbox("idle"), visibility: "shared" }, restartRequired: true });
+    if (path.endsWith("/unshare")) return json({ sandbox: { ...sandbox("idle"), visibility: "private" }, message: "Private" });
     if (path.endsWith("/stop")) return json({ ok: true, sandbox: sandbox("archiving") }, 202);
-    if (init.method === "POST" && path === "/sandboxes") return json({ ok: true, sandbox: sandbox("provisioning") }, 202);
+    if (init.method === "POST" && path === "/sandboxes") {
+      if (inProgress > 0) {
+        inProgress--;
+        return json({ error: "idempotency_in_progress", message: "The first request is still running" }, 409);
+      }
+      const hostedPorts = body.hostedPorts?.map(({ port }: { port: number }) =>
+        port === 1 ? { port, error: "invalid_port", message: "No" } : { port, url: `https://p${port}.example`, access: "public", localhost: false },
+      );
+      return json({ ok: true, sandbox: sandbox("provisioning"), ...(hostedPorts ? { hostedPorts } : {}) }, 202);
+    }
     if (init.method === "GET" && path === "/sandboxes/bx_23456789") {
       gets++;
       // Boat reports a create it could not get a machine for once, with only id, state and error, then 404s.
@@ -54,6 +64,8 @@ function fakeBoat() {
 let failFastBusy = false;
 /** Boat cancels the create: the poll sees it once ("reported"), or only the 404 after it ("missed"). */
 let cancel: "reported" | "missed" | undefined;
+/** How many more creates Boat answers 409 idempotency_in_progress, 2 s of retrying each. */
+let inProgress = 0;
 /** Boat no longer has the sandbox: zero data retention deleted it at a stop, or another client deleted it. */
 let gone = false;
 
@@ -68,6 +80,7 @@ describe("boat component", () => {
     vi.unstubAllEnvs();
     failFastBusy = false;
     cancel = undefined;
+    inProgress = 0;
     gone = false;
   });
 
@@ -87,23 +100,52 @@ describe("boat component", () => {
     expect(posts[1].body).toMatchObject({ failFast: true, snapshots: false });
   });
 
-  test("caches health, snapshots and org access; share reports restartRequired", async () => {
+  test("caches health, snapshots and org access; share reports restartRequired, unshare makes it private", async () => {
     const calls = fakeBoat();
     const t = convexTest(schema, modules);
     await t.action(api.lifecycle.create, owner);
     expect((await t.query(api.sandboxes.get, owner))?.sandbox).toMatchObject({
       snapshots: true, health: "ok", healthReason: null, createdBy: "Ada", access: "owner",
     });
-    expect(await t.action(api.lifecycle.share, owner)).toMatchObject({ restartRequired: true, sandbox: { state: "idle" } });
+    expect(await t.action(api.lifecycle.share, owner)).toMatchObject({
+      restartRequired: true, sandbox: { state: "idle", sandbox: { visibility: "shared" } },
+    });
     expect(calls.at(-1)).toMatchObject({ method: "POST", path: "/sandboxes/bx_23456789/share" });
+    expect(await t.action(api.lifecycle.unshare, owner)).toMatchObject({ sandbox: { visibility: "private" } });
+    expect(calls.at(-1)).toMatchObject({ method: "POST", path: "/sandboxes/bx_23456789/unshare" });
   });
 
-  test("prompt passes fast mode through", async () => {
+  test("create and fork pass the new options through; create returns the hosted URLs", async () => {
+    const calls = fakeBoat();
+    const t = convexTest(schema, modules);
+    const network = { mode: "allow" as const, allow: ["github.com"], inbound: "boat-only" as const };
+    const options = {
+      type: "xlarge" as const, labels: { session: "42" }, monitoring: false, network, visibility: "private" as const,
+      hostedPorts: [{ port: 3000, public: true }, { port: 1 }],
+      files: [{ path: "workspace/.env", content: "A=1\n" }],
+    };
+    const created = await t.action(api.lifecycle.create, { ...owner, options });
+    expect(calls.at(-1)).toMatchObject({ method: "POST", path: "/sandboxes", body: options });
+    expect(created.hostedPorts).toEqual([
+      { port: 3000, url: "https://p3000.example" },
+      { port: 1, error: "invalid_port", message: "No" },
+    ]);
+    // Not cached: a URL that is not public carries its token.
+    expect(JSON.stringify(await t.run((ctx) => ctx.db.query("sandboxes").collect()))).not.toContain("p3000.example");
+
+    const forkOptions = { type: "xlarge" as const, labels: { session: "43" }, monitoring: false, network };
+    await expect(t.action(api.lifecycle.fork, { ...owner, newKey: "copy", options: forkOptions })).rejects.toThrow();
+    expect(calls.at(-1)).toMatchObject({ path: "/sandboxes/bx_23456789/fork", body: forkOptions });
+  });
+
+  test("prompt passes fast and speed through", async () => {
     const calls = fakeBoat();
     const t = convexTest(schema, modules);
     await t.action(api.lifecycle.create, owner);
     await expect(t.action(api.exec.prompt, { ...owner, prompt: "hi", provider: "codex", fast: true })).rejects.toThrow();
     expect(calls.at(-1)).toMatchObject({ path: "/sandboxes/bx_23456789/prompt", body: { fast: true } });
+    await expect(t.action(api.exec.prompt, { ...owner, prompt: "hi", provider: "codex", speed: "ultrafast" })).rejects.toThrow();
+    expect(calls.at(-1)).toMatchObject({ path: "/sandboxes/bx_23456789/prompt", body: { speed: "ultrafast" } });
   });
 
   test("create is idempotent per key and settles to ready on its own", async () => {
@@ -237,6 +279,17 @@ describe("boat component", () => {
     expect(await t.mutation(internal.sandboxes.sync, { id, sandbox: stale })).toMatchObject({ state: "cancelled" });
     await t.mutation(internal.sandboxes.fail, { id, error: "Boat API 404 sandbox_not_found: nope" });
     expect(await t.query(api.sandboxes.get, owner)).toMatchObject({ state: "cancelled", lastError: "No machine available" });
+  });
+
+  test("create waits out a concurrent first attempt for as long as Boat can hold it", async () => {
+    const calls = fakeBoat();
+    const t = convexTest(schema, modules);
+    inProgress = 30; // 60 s: Boat holds a create with hostedPorts that long while it waits for the machine.
+    const created = t.action(api.lifecycle.create, { ...owner, options: { hostedPorts: [{ port: 3000 }] } });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await created).toMatchObject({ sandboxId: "bx_23456789", hostedPorts: [{ port: 3000 }] });
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(31);
+    expect(await t.query(api.sandboxes.get, owner)).not.toHaveProperty("lastError");
   });
 
   test("records Boat errors on the record and hides the idempotency token", async () => {

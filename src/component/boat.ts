@@ -90,6 +90,7 @@ export function summarize(sandbox: BoatSandbox, cachedName = "") {
     "createdBy",
     "createdById",
     "access",
+    "visibility",
     "error",
   ]) {
     const value = pick(key);
@@ -97,7 +98,7 @@ export function summarize(sandbox: BoatSandbox, cachedName = "") {
       out[key] = value;
     }
   }
-  for (const key of ["snapshotAvailable", "snapshots"]) {
+  for (const key of ["snapshotAvailable", "snapshots", "monitoring"]) {
     if (typeof sandbox[key] === "boolean") out[key] = sandbox[key];
   }
   return out as {
@@ -122,7 +123,9 @@ export function summarize(sandbox: BoatSandbox, cachedName = "") {
     createdBy?: string | null;
     createdById?: string | null;
     access?: string;
+    visibility?: string | null;
     error?: string | null;
+    monitoring?: boolean;
   };
 }
 

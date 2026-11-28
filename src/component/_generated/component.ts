@@ -91,6 +91,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           prompt: string;
           provider: string;
           reasoningEffort?: string;
+          speed?: "standard" | "fast" | "ultrafast";
         },
         { conversationId: string | null; promptId: string },
         Name
@@ -145,17 +146,43 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             env?: Record<string, string>;
             environment?: string;
             failFast?: boolean;
+            files?: Array<{
+              content: string;
+              encoding?: "utf8" | "base64";
+              path: string;
+            }>;
             from?: string;
+            hostedPorts?: Array<{
+              localhost?: boolean;
+              port: number;
+              public?: boolean;
+              title?: string;
+            }>;
+            labels?: Record<string, string>;
+            monitoring?: boolean;
             name?: string;
+            network?: {
+              allow?: Array<string>;
+              inbound?: "open" | "boat-only";
+              inboundAllow?: Array<string>;
+              mode?: "open" | "deny" | "allow" | "environment";
+            };
             noEnv?: boolean;
             setupScript?: string;
             snapshots?: boolean;
             ttlSeconds?: number | null;
-            type?: "small" | "default" | "large";
+            type?: "small" | "default" | "large" | "xlarge";
+            visibility?: "private" | "shared";
           };
           ownerId: string;
         },
         {
+          hostedPorts?: Array<{
+            error?: string;
+            message?: string;
+            port: number;
+            url?: string;
+          }>;
           key: string;
           lastError?: string;
           ownerId: string;
@@ -171,6 +198,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             healthReason?: string | null;
             id: string;
             ip?: string | null;
+            monitoring?: boolean;
             name: string;
             setupError?: string | null;
             setupStatus?: string | null;
@@ -182,6 +210,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             type?: string;
             updatedAt?: string | null;
             url?: string | null;
+            visibility?: string | null;
           };
           sandboxId?: string;
           state: string;
@@ -206,9 +235,17 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             env?: Record<string, string>;
             environment?: string;
             failFast?: boolean;
+            labels?: Record<string, string>;
+            monitoring?: boolean;
+            network?: {
+              allow?: Array<string>;
+              inbound?: "open" | "boat-only";
+              inboundAllow?: Array<string>;
+              mode?: "open" | "deny" | "allow" | "environment";
+            };
             noEnv?: boolean;
             ttlSeconds?: number | null;
-            type?: "small" | "default" | "large";
+            type?: "small" | "default" | "large" | "xlarge";
           };
           ownerId: string;
         },
@@ -228,6 +265,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             healthReason?: string | null;
             id: string;
             ip?: string | null;
+            monitoring?: boolean;
             name: string;
             setupError?: string | null;
             setupStatus?: string | null;
@@ -239,6 +277,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             type?: string;
             updatedAt?: string | null;
             url?: string | null;
+            visibility?: string | null;
           };
           sandboxId?: string;
           state: string;
@@ -266,6 +305,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             healthReason?: string | null;
             id: string;
             ip?: string | null;
+            monitoring?: boolean;
             name: string;
             setupError?: string | null;
             setupStatus?: string | null;
@@ -277,6 +317,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             type?: string;
             updatedAt?: string | null;
             url?: string | null;
+            visibility?: string | null;
           };
           sandboxId?: string;
           state: string;
@@ -295,7 +336,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             failFast?: boolean;
             noEnv?: boolean;
             ttlSeconds?: number | null;
-            type?: "small" | "default" | "large";
+            type?: "small" | "default" | "large" | "xlarge";
           };
           ownerId: string;
         },
@@ -315,6 +356,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             healthReason?: string | null;
             id: string;
             ip?: string | null;
+            monitoring?: boolean;
             name: string;
             setupError?: string | null;
             setupStatus?: string | null;
@@ -326,6 +368,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             type?: string;
             updatedAt?: string | null;
             url?: string | null;
+            visibility?: string | null;
           };
           sandboxId?: string;
           state: string;
@@ -355,6 +398,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               healthReason?: string | null;
               id: string;
               ip?: string | null;
+              monitoring?: boolean;
               name: string;
               setupError?: string | null;
               setupStatus?: string | null;
@@ -366,6 +410,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               type?: string;
               updatedAt?: string | null;
               url?: string | null;
+              visibility?: string | null;
             };
             sandboxId?: string;
             state: string;
@@ -394,6 +439,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             healthReason?: string | null;
             id: string;
             ip?: string | null;
+            monitoring?: boolean;
             name: string;
             setupError?: string | null;
             setupStatus?: string | null;
@@ -405,6 +451,47 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             type?: string;
             updatedAt?: string | null;
             url?: string | null;
+            visibility?: string | null;
+          };
+          sandboxId?: string;
+          state: string;
+          updatedAt: number;
+        },
+        Name
+      >;
+      unshare: FunctionReference<
+        "action",
+        "internal",
+        { key: string; ownerId: string },
+        {
+          key: string;
+          lastError?: string;
+          ownerId: string;
+          sandbox?: {
+            access?: string;
+            archiveAfter?: string | null;
+            createdAt?: string | null;
+            createdBy?: string | null;
+            createdById?: string | null;
+            degradedSince?: string | null;
+            error?: string | null;
+            health?: string;
+            healthReason?: string | null;
+            id: string;
+            ip?: string | null;
+            monitoring?: boolean;
+            name: string;
+            setupError?: string | null;
+            setupStatus?: string | null;
+            snapshotAvailable?: boolean;
+            snapshotCompletedAt?: string | null;
+            snapshots?: boolean;
+            state: string;
+            subdomain?: string | null;
+            type?: string;
+            updatedAt?: string | null;
+            url?: string | null;
+            visibility?: string | null;
           };
           sandboxId?: string;
           state: string;
@@ -434,6 +521,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             healthReason?: string | null;
             id: string;
             ip?: string | null;
+            monitoring?: boolean;
             name: string;
             setupError?: string | null;
             setupStatus?: string | null;
@@ -445,6 +533,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             type?: string;
             updatedAt?: string | null;
             url?: string | null;
+            visibility?: string | null;
           };
           sandboxId?: string;
           state: string;
@@ -472,6 +561,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             healthReason?: string | null;
             id: string;
             ip?: string | null;
+            monitoring?: boolean;
             name: string;
             setupError?: string | null;
             setupStatus?: string | null;
@@ -483,6 +573,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
             type?: string;
             updatedAt?: string | null;
             url?: string | null;
+            visibility?: string | null;
           };
           sandboxId?: string;
           state: string;

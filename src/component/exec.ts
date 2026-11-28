@@ -130,6 +130,8 @@ export const prompt = action({
     reasoningEffort: v.optional(v.string()),
     /** Fast mode: same model, faster output, billed at the provider's fast rate. Omit for the dashboard default. */
     fast: v.optional(v.boolean()),
+    /** Like `fast`, plus `ultrafast`: the fastest Codex tier, billed above fast. Must agree with `fast` if both set. */
+    speed: v.optional(v.union(v.literal("standard"), v.literal("fast"), v.literal("ultrafast"))),
     conversationId: v.optional(v.string()),
     newConversation: v.optional(v.boolean()),
   },
@@ -146,6 +148,7 @@ export const prompt = action({
           model: args.model,
           reasoningEffort: args.reasoningEffort,
           fast: args.fast,
+          speed: args.speed,
           conversationId: args.conversationId,
           ...(args.newConversation ? { new: true } : {}),
         },
